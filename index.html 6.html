@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ต้นคริสต์มาส → QR Code</title>
+<style>
+:root{color-scheme:dark;--bg:#04040a;--fg:#cfd6e6;--panel:#11131c;--line:#2a2f42;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif;overflow:hidden}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hint{z-index:10;position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:0;right:0;text-align:center;font-size:13px;opacity:.7;pointer-events:none}
+#bar{z-index:10;position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;gap:8px;max-width:480px;margin:0 auto}
+#bar input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:11px 12px;font-size:15px}
+#bar button{background:#2e7d4f;border:0;color:#fff;border-radius:10px;padding:0 16px;font-size:15px}
+#edit{z-index:10;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:999px;padding:10px 18px;font-size:14px}
+#edit[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="hint">แตะที่ต้นไม้เพื่อดู QR code · ลากเพื่อหมุน</div>
+<div id="bar"><input id="txt" value="https://example.com" placeholder="ข้อความ / ลิงก์ใน QR"><button id="go">สร้าง</button></div>
+<button id="edit" hidden>✎ แก้ไขข้อความ</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function(){
+var M=16000, R=4.4, H=10;
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+var scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(50,1,.1,100);
+scene.background=new THREE.Color(0x060a1a);
+var group=new THREE.Group(); scene.add(group);
+
+var treeP=new Float32Array(M*3), qrP=new Float32Array(M*3), col=new Float32Array(M*3),
+    treeC=new Float32Array(M*3), qrC=new Float32Array(M*3), cur=new Float32Array(M*3),
+    disp=new Float32Array(M*3), stag=new Float32Array(M);
+var c=new THREE.Color();
+function setC(a,i,hex,v){c.set(hex); var k=1-v*Math.random(); a[i*3]=c.r*k;a[i*3+1]=c.g*k;a[i*3+2]=c.b*k;}
+
+// --- tree ---
+var idx=0, STAR=900, ORN=30, PER=70;
+// star on top
+var starY=H/2+.5;
+for(;idx<STAR;idx++){
+  var a=Math.random()*Math.PI*2, k=Math.floor(Math.random()*5), ang=(k*2/5)*Math.PI+Math.PI/2*0;
+  var t=Math.random(), s=Math.random();
+  var ra=.2+.5*(Math.cos(5*(a)) *.5+.5)*1.0; // 5-point profile
+  var rr=(.25+.45*Math.pow(Math.abs(Math.cos(2.5*a)),1.5))*Math.sqrt(Math.random());
+  treeP[idx*3]=Math.cos(a+Math.PI/2)*rr*1.5; treeP[idx*3+1]=starY+Math.sin(a+Math.PI/2)*rr*1.5; treeP[idx*3+2]=(Math.random()-.5)*.25;
+  setC(treeC,idx,Math.random()<.5?'#ffd98a':'#ffb6c8',.15);
+}
+// ornaments
+var ornCols=['#ff3b3b','#4f7bff','#ffcf3b','#d63bff','#ff8a2b','#3bd6ff'];
+for(var o=0;o<ORN;o++){
+  var y=.08+Math.random()*.8, rad=(1-y)*R*.82, an=Math.random()*Math.PI*2;
+  var cx=Math.cos(an)*rad, cy=y*H-H/2, cz=Math.sin(an)*rad, oc=ornCols[o%ornCols.length];
+  for(var j=0;j<PER&&idx<M;j++,idx++){
+    var u=Math.random()*2-1, th=Math.random()*Math.PI*2, q=Math.sqrt(1-u*u), rd=.28*Math.cbrt(Math.random());
+    treeP[idx*3]=cx+q*Math.cos(th)*rd; treeP[idx*3+1]=cy+u*rd; treeP[idx*3+2]=cz+q*Math.sin(th)*rd;
+    setC(treeC,idx,oc,.25);
+  }
+}
+// foliage
+var greens=['#3fae5a','#2f8f4a','#6bd081','#9be3a8','#e8f5e9'];
+for(;idx<M;idx++){
+  var y=Math.pow(Math.random(),.85);
+  var tier=.86+.14*Math.abs(Math.sin(y*Math.PI*9));
+  var rad=(1-y)*R*tier*(.35+.65*Math.sqrt(Math.random())), an=Math.random()*Math.PI*2;
+  treeP[idx*3]=Math.cos(an)*rad; treeP[idx*3+1]=y*H-H/2; treeP[idx*3+2]=Math.sin(an)*rad;
+  setC(treeC,idx,greens[(Math.random()*greens.length)|0],.35);
+}
+for(var i=0;i<M;i++){
+  stag[i]=(treeP[i*3+1]+H/2)/(H+2)+Math.random()*.15;
+  for(var k=0;k<3;k++) disp[i*3+k]=(Math.random()-.5)*7;
+}
+cur.set(treeP); col.set(treeC);
+
+var geo=new THREE.BufferGeometry();
+geo.setAttribute('position',new THREE.BufferAttribute(cur,3));
+geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+var pts=new THREE.Points(geo,new THREE.PointsMaterial({size:.075,vertexColors:true,sizeAttenuation:true,transparent:true,opacity:.95}));
+group.add(pts);
+
+// --- snow & stars ---
+var SN=1400, sp=new Float32Array(SN*3);
+for(var i=0;i<SN;i++){sp[i*3]=(Math.random()-.5)*26;sp[i*3+1]=(Math.random()-.5)*26;sp[i*3+2]=(Math.random()-.5)*26;}
+var sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+var snowPts=new THREE.Points(sg,new THREE.PointsMaterial({size:.09,color:0xffffff,transparent:true,opacity:.75})); scene.add(snowPts);
+
+// --- moon ---
+(function(){
+  var cv2=document.createElement('canvas'); cv2.width=cv2.height=256; var x=cv2.getContext('2d');
+  var gr=x.createRadialGradient(128,128,40,128,128,128);
+  gr.addColorStop(0,'rgba(255,248,214,.55)'); gr.addColorStop(1,'rgba(255,248,214,0)');
+  x.fillStyle=gr; x.fillRect(0,0,256,256);
+  x.beginPath(); x.arc(128,128,58,0,Math.PI*2); x.fillStyle='#f6f0d8'; x.fill();
+  x.fillStyle='rgba(190,180,150,.45)';
+  [[108,110,13],[146,98,9],[142,144,16],[104,150,8],[128,84,6]].forEach(function(m){x.beginPath();x.arc(m[0],m[1],m[2],0,Math.PI*2);x.fill();});
+  var moon=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv2),transparent:true,depthWrite:false}));
+  moon.scale.set(9,9,1); moon.position.set(-5,11,-14); scene.add(moon);
+})();
+
+// black backing so dark QR modules stay truly dark
+var back=new THREE.Mesh(new THREE.PlaneGeometry(12.6,12.6),new THREE.MeshBasicMaterial({color:0x000000}));
+back.position.z=-.4; back.visible=false; scene.add(back);
+
+// --- fireworks ---
+var FW=4000, fp=new Float32Array(FW*3), fv=new Float32Array(FW*3), fl=new Float32Array(FW), fc=new Float32Array(FW*3), fcol=new Float32Array(FW*3), fn=0, nextFw=1;
+var fg=new THREE.BufferGeometry();
+fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fg.setAttribute('color',new THREE.BufferAttribute(fcol,3));
+var fwPts=new THREE.Points(fg,new THREE.PointsMaterial({size:.16,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})); scene.add(fwPts);
+function burst(x,y,z,hex){
+  c.set(hex);
+  for(var j=0;j<170;j++){
+    var i=fn; fn=(fn+1)%FW;
+    var u=Math.random()*2-1, th=Math.random()*Math.PI*2, q=Math.sqrt(1-u*u), sp2=.05+Math.random()*.05;
+    fp[i*3]=x; fp[i*3+1]=y; fp[i*3+2]=z;
+    fv[i*3]=q*Math.cos(th)*sp2; fv[i*3+1]=u*sp2; fv[i*3+2]=q*Math.sin(th)*sp2;
+    fl[i]=1; fc[i*3]=c.r; fc[i*3+1]=c.g; fc[i*3+2]=c.b;
+  }
+}
+var fwCols=['#ffd45a','#ff6b9a','#6bd6ff','#9dff7a','#ff8a3b','#c28bff'];
+
+// --- QR ---
+var qrN=1;
+function buildQR(text){
+  try{ if(qrcode.stringToBytesFuncs&&qrcode.stringToBytesFuncs['UTF-8']) qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8']; }catch(e){}
+  var qr=qrcode(0,'L'); qr.addData(text||' '); qr.make();
+  var n=qr.getModuleCount(), Q=2, tot=n+Q*2, cell=11/tot, light=[];
+  for(var r=0;r<tot;r++)for(var cc=0;cc<tot;cc++){
+    var rr=r-Q, c2=cc-Q, dark=(rr>=0&&c2>=0&&rr<n&&c2<n)&&qr.isDark(rr,c2);
+    if(!dark) light.push([r,cc]);
+  }
+  var per=Math.ceil(M/light.length), g=Math.ceil(Math.sqrt(per));
+  var tints=['#ffffff','#e8fff0','#fff6dc','#e6efff'];
+  for(var i=0;i<M;i++){
+    var m=light[i%light.length], s=(i/light.length)|0;
+    var gx=(s%g+.5)/g, gy=(((s/g)|0)%g+.5)/g;
+    qrP[i*3]=(m[1]+gx-tot/2)*cell; qrP[i*3+1]=-(m[0]+gy-tot/2)*cell; qrP[i*3+2]=0;
+    setC(qrC,i,tints[(m[0]*7+m[1]*3)%tints.length],.08);
+  }
+}
+buildQR('https://example.com');
+var bar=document.getElementById('bar'), editB=document.getElementById('edit'), txt=document.getElementById('txt');
+function submit(){
+  buildQR(txt.value); txt.blur(); bar.style.display='none'; editB.hidden=false;
+  if(!qrOn) toggle();
+  setTimeout(function(){burst(-4,8,-8,'#ffd45a');burst(4,10,-8,'#ff6b9a');burst(0,6,-8,'#6bd6ff');},700);
+}
+document.getElementById('go').onclick=submit;
+txt.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});
+editB.onclick=function(){editB.hidden=true; bar.style.display='flex'; if(qrOn) toggle();};
+
+// --- interaction ---
+var qrOn=false, prog=0, tgt=0, rotY=0, vel=.004, drag=false, moved=0, lx=0;
+function toggle(){qrOn=!qrOn; tgt=qrOn?1:0;
+  document.getElementById('hint').textContent=qrOn?'แตะอีกครั้งเพื่อกลับเป็นต้นไม้':'แตะที่ต้นไม้เพื่อดู QR code · ลากเพื่อหมุน';}
+var cv=renderer.domElement;
+cv.addEventListener('pointerdown',function(e){drag=true;moved=0;lx=e.clientX;});
+cv.addEventListener('pointermove',function(e){if(!drag)return;var d=e.clientX-lx;lx=e.clientX;moved+=Math.abs(d);if(!qrOn)rotY+=d*.01;});
+cv.addEventListener('pointerup',function(){drag=false;if(moved<6)toggle();});
+
+function resize(){
+  var w=innerWidth,h=innerHeight; renderer.setSize(w,h); cam.aspect=w/h;
+  var need=Math.max(11.5/(2*Math.tan(25*Math.PI/180)*cam.aspect), 12.5/(2*Math.tan(25*Math.PI/180)));
+  cam.position.set(0,0,Math.max(need,17)); cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize); resize();
+
+function ease(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+var tt=0;
+function frame(){
+  requestAnimationFrame(frame); tt+=.016;
+  prog+=(tgt-prog)*.035; if(Math.abs(tgt-prog)<.001)prog=tgt;
+  if(!qrOn){ if(!drag) rotY+=vel; }
+  else { var f=Math.round(rotY/(Math.PI*2))*Math.PI*2; rotY+=(f-rotY)*.08; }
+  group.rotation.y=rotY;
+  group.position.y=qrOn?0:Math.sin(tt)*.08;
+  for(var i=0;i<M;i++){
+    var l=ease(Math.min(1,Math.max(0,prog*1.7-stag[i]*.7))), w=Math.sin(l*Math.PI), j=i*3;
+    for(var k=0;k<3;k++){
+      cur[j+k]=treeP[j+k]*(1-l)+qrP[j+k]*l+disp[j+k]*w;
+      col[j+k]=treeC[j+k]*(1-l)+qrC[j+k]*l;
+    }
+  }
+  pts.material.size=.075+.09*prog; pts.material.opacity=.95+.05*prog;
+  geo.attributes.position.needsUpdate=true; geo.attributes.color.needsUpdate=true;
+  for(var s=0;s<SN;s++){ sp[s*3+1]-=.03; sp[s*3]+=Math.sin(tt+s)*.003; if(sp[s*3+1]<-13)sp[s*3+1]=13; }
+  sg.attributes.position.needsUpdate=true;
+  snowPts.visible=fwPts.visible=prog<.3; back.visible=prog>.8;
+  if(tt>nextFw){burst((Math.random()-.5)*14,2+Math.random()*11,-8,fwCols[(Math.random()*fwCols.length)|0]); nextFw=tt+.7+Math.random()*1.2;}
+  for(var f=0;f<FW;f++){
+    var fj=f*3;
+    if(fl[f]>0){
+      fp[fj]+=fv[fj]; fp[fj+1]+=fv[fj+1]; fp[fj+2]+=fv[fj+2];
+      fv[fj]*=.985; fv[fj+1]=fv[fj+1]*.985-.0012; fv[fj+2]*=.985;
+      fl[f]-=.011; var fk=fl[f]>0?fl[f]:0;
+      fcol[fj]=fc[fj]*fk; fcol[fj+1]=fc[fj+1]*fk; fcol[fj+2]=fc[fj+2]*fk;
+    } else { fcol[fj]=fcol[fj+1]=fcol[fj+2]=0; }
+  }
+  fg.attributes.position.needsUpdate=true; fg.attributes.color.needsUpdate=true;
+  renderer.render(scene,cam);
+}
+frame();
+})();
+</script>
+</body>
+</html>
